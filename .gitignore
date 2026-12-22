@@ -1,0 +1,3 @@
+.env
+eval/results.csv
+__pycache__/

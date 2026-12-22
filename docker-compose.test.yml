@@ -1,0 +1,19 @@
+# Offline test setup: swaps the Anthropic API and Slack for a local mock.
+#   docker compose -f docker-compose.yml -f docker-compose.test.yml up -d
+services:
+  mock:
+    image: python:3.13-alpine
+    command: ["python", "/mock/server.py"]
+    volumes:
+      - ./tests/mock:/mock:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  n8n:
+    depends_on:
+      mock:
+        condition: service_started
+    environment:
+      ANTHROPIC_API_KEY: test-key-not-real
+      ANTHROPIC_BASE_URL: http://mock:8080
+      SLACK_WEBHOOK_URL: http://mock:8080/slack

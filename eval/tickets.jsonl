@@ -1,0 +1,24 @@
+{"id": 1, "subject": "Charged twice this month", "message": "Hi, my card was charged twice for the Pro plan on Dec 1st. Please check, this is our company card.", "category": "billing", "priority": "P1"}
+{"id": 2, "subject": "Invoice address", "message": "Can I change the company address that shows on our invoices? We moved offices.", "category": "billing", "priority": "P3"}
+{"id": 3, "subject": "Refund request", "message": "We cancelled last week but were billed for the annual renewal anyway. We'd like a refund.", "category": "billing", "priority": "P2"}
+{"id": 4, "subject": "Nothing loads", "message": "Since 9am none of our 40 users can open the dashboard, it just spins. We can't send any invoices today.", "category": "bug", "priority": "P1"}
+{"id": 5, "subject": "PDF export cuts the logo", "message": "When I export an invoice to PDF the logo is cropped at the top. Printing from the browser works fine.", "category": "bug", "priority": "P3"}
+{"id": 6, "subject": "Taxes calculated wrong", "message": "The VAT on invoices created today is 0% even though the customer is set to 20%. I've already sent 15 of them.", "category": "bug", "priority": "P1"}
+{"id": 7, "subject": "Can't log in", "message": "I reset my password but the link says expired every time. Only my account, my colleagues are fine.", "category": "account_access", "priority": "P2"}
+{"id": 8, "subject": "Lost my 2FA phone", "message": "My phone was stolen and I can't get the 2FA code. How do I get back into my account?", "category": "account_access", "priority": "P2"}
+{"id": 9, "subject": "Remove ex-employee", "message": "How do I remove a user who left the company? I'm the admin.", "category": "account_access", "priority": "P3"}
+{"id": 10, "subject": "Pricing for 120 seats", "message": "We are evaluating invoicing tools for our finance team of about 120 people. Could we get a demo and enterprise pricing?", "category": "sales_lead", "priority": "P1"}
+{"id": 11, "subject": "Small team plan", "message": "Do you have a plan for 3 users? We're a small accounting office.", "category": "sales_lead", "priority": "P3"}
+{"id": 12, "subject": "Security questionnaire", "message": "Our procurement needs your SOC 2 report and a security questionnaire filled before we sign for 60 seats next week.", "category": "sales_lead", "priority": "P1"}
+{"id": 13, "subject": "Recurring invoices", "message": "It would be great if I could schedule an invoice to go out every month automatically.", "category": "feature_request", "priority": "P3"}
+{"id": 14, "subject": "Integration with QuickBooks?", "message": "Any plans to sync with QuickBooks? We'd use it a lot.", "category": "feature_request", "priority": "P3"}
+{"id": 15, "subject": "Partnership", "message": "We run a newsletter for freelancers and would like to discuss a co-marketing partnership.", "category": "other", "priority": "P3"}
+{"id": 16, "subject": "Thanks!", "message": "Just wanted to say the new dashboard is great. Thank you team!", "category": "other", "priority": "P3"}
+{"id": 17, "subject": "Cobrança duplicada", "message": "Olá, fui cobrado duas vezes no cartão este mês pelo plano Pro. Podem verificar com urgência?", "category": "billing", "priority": "P1"}
+{"id": 18, "subject": "Erro ao enviar fatura", "message": "Quando clico em enviar aparece 'erro 502' mas a fatura chega ao cliente mesmo assim.", "category": "bug", "priority": "P3"}
+{"id": 19, "subject": "No puedo entrar", "message": "Mi cuenta dice que está bloqueada después de varios intentos. Tengo que enviar facturas hoy.", "category": "account_access", "priority": "P2"}
+{"id": 20, "subject": "Data deleted", "message": "All the clients in our account disappeared this morning. Hundreds of records. Was there a breach?", "category": "bug", "priority": "P1"}
+{"id": 21, "subject": "Change plan", "message": "How do I upgrade from Basic to Pro? Will I be charged the full price right away?", "category": "billing", "priority": "P3"}
+{"id": 22, "subject": "Legal notice", "message": "You are still charging us after we cancelled in writing. If this is not fixed by Friday our lawyer will contact you.", "category": "billing", "priority": "P1"}
+{"id": 23, "subject": "Slow search", "message": "Searching for a client takes 10-15 seconds lately. It still works, just slow.", "category": "bug", "priority": "P2"}
+{"id": 24, "subject": "Renewal this week", "message": "Our contract renews Friday and we want to add 5 more seats before that. Who can help?", "category": "sales_lead", "priority": "P2"}

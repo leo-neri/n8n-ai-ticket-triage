@@ -1,0 +1,379 @@
+{
+  "id": "TicketTriage0001",
+  "name": "AI ticket triage",
+  "nodes": [
+    {
+      "id": "n1",
+      "name": "Incoming ticket",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ticket",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "2b0f1c84-6a8e-4f5e-9d61-7d3c2a9e1f01"
+    },
+    {
+      "id": "n2",
+      "name": "Validate input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Normalize the payload and reject what we cannot triage.\nconst body = $json.body ?? {};\nconst clean = (v, max) => String(v ?? '').trim().slice(0, max);\n\nconst ticket = {\n  channel: clean(body.channel || 'webform', 40),\n  customer_name: clean(body.name, 120),\n  customer_email: clean(body.email, 200).toLowerCase(),\n  subject: clean(body.subject, 200),\n  message: clean(body.message, 4000),\n};\n\nconst errors = [];\nif (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(ticket.customer_email)) errors.push('email is missing or invalid');\nif (!ticket.subject && !ticket.message) errors.push('subject or message is required');\nif (!ticket.subject) ticket.subject = ticket.message.slice(0, 80);\n\nreturn [{ json: { ...ticket, valid: errors.length === 0, errors } }];"
+      }
+    },
+    {
+      "id": "n3",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.valid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n4",
+      "name": "Reject",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        660,
+        480
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, errors: $json.errors }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "n5",
+      "name": "Build Claude request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Builds the Messages API request. Prompt and schema live here so they are\n// versioned with the workflow.\nconst SYSTEM = `You triage inbound messages for a B2B SaaS company (an invoicing app).\nClassify each message and draft a first reply for the support agent to review.\n\nCategories:\n- billing: charges, invoices, refunds, payment methods, plan changes\n- bug: something in the product is broken or behaves wrongly\n- account_access: login, password, 2FA, locked or deleted accounts, user permissions\n- sales_lead: a prospect asking about buying, pricing for a team, demos, procurement\n- feature_request: asks for something the product does not do yet\n- other: anything else (spam, partnerships, job applications, thank-you notes)\n\nPriority:\n- P1: the customer cannot work or is losing money now (outage, everyone locked out,\n  duplicate or wrong charges, data loss, security issue, legal threat), or a sales\n  lead for 50+ seats.\n- P2: one user blocked, a workaround exists, or a time-bound request (renewal this week).\n- P3: questions, feedback, feature requests, anything that can wait a few days.\n\nRules:\n- needs_human is false only for simple questions the suggested reply fully answers.\n  Anything P1, any refund, any security or legal topic: needs_human = true.\n- Write suggested_reply in the customer's language. Never promise refunds,\n  credits, dates or features. Do not invent account details.\n- summary: one sentence, English, under 25 words.\n- reason: one short sentence on why this priority.`;\n\nconst SCHEMA = {\n  type: 'object',\n  properties: {\n    category: { type: 'string', enum: ['billing', 'bug', 'account_access', 'sales_lead', 'feature_request', 'other'] },\n    priority: { type: 'string', enum: ['P1', 'P2', 'P3'] },\n    language: { type: 'string', description: 'ISO 639-1 code of the customer message' },\n    summary: { type: 'string' },\n    suggested_reply: { type: 'string' },\n    needs_human: { type: 'boolean' },\n    reason: { type: 'string' },\n  },\n  required: ['category', 'priority', 'language', 'summary', 'suggested_reply', 'needs_human', 'reason'],\n  additionalProperties: false,\n};\n\nconst t = $json;\nconst request = {\n  model: 'claude-opus-5-6',\n  max_tokens: 4000,\n  system: SYSTEM,\n  thinking: { type: 'adaptive' },\n  output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },\n  // Retry on a fallback model instead of returning a refusal.\n  fallbacks: 'default',\n  messages: [{\n    role: 'user',\n    content: `Channel: ${t.channel}\\nFrom: ${t.customer_name} <${t.customer_email}>\\nSubject: ${t.subject}\\n\\n<message>\\n${t.message}\\n</message>`,\n  }],\n};\nreturn [{ json: { ...t, request } }];"
+      }
+    },
+    {
+      "id": "n6",
+      "name": "Classify with Claude",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com') + '/v1/messages' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2026-10-21"
+            },
+            {
+              "name": "anthropic-beta",
+              "value": "server-side-fallback-2026-07-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request) }}",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "AnthropicKey0001",
+          "name": "Anthropic API key"
+        }
+      }
+    },
+    {
+      "id": "n7",
+      "name": "Parse classification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Reads Claude's answer. If anything went wrong, the ticket is still saved and\n// goes to a person: the workflow never drops a message.\nconst ticket = $('Build Claude request').item.json;\nconst res = $json;\nconst body = res.body ?? {};\nlet result, error = null;\n\nif (res.statusCode !== 200) {\n  error = `HTTP ${res.statusCode}: ${JSON.stringify(body.error ?? body).slice(0, 300)}`;\n} else if (body.stop_reason !== 'end_turn') {\n  // refusal, max_tokens, schema_enforcement_failed: do not trust the output\n  error = `stop_reason=${body.stop_reason}`;\n} else {\n  const text = (body.content ?? []).filter(b => b.type === 'text').map(b => b.text).join('');\n  try { result = JSON.parse(text); } catch (e) { error = 'could not parse JSON'; }\n}\n\nconst fallback = {\n  category: 'other', priority: 'P2', language: null,\n  summary: ticket.subject, suggested_reply: '', needs_human: true,\n  reason: 'AI classification failed; routed to a person.',\n};\nconst c = result ?? fallback;\nconst { request, valid, errors, ...base } = ticket;\n\nreturn [{ json: {\n  ...base,\n  category: c.category,\n  priority: c.priority,\n  language: c.language,\n  summary: c.summary,\n  suggested_reply: c.suggested_reply,\n  needs_human: c.priority === 'P1' ? true : c.needs_human,\n  priority_reason: c.reason,\n  classified_by: result ? (body.model ?? 'claude') : 'fallback',\n  error,\n} }];"
+      }
+    },
+    {
+      "id": "n8",
+      "name": "Save ticket",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1320,
+        200
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO tickets (channel, customer_name, customer_email, subject, message,\n  category, priority, language, summary, suggested_reply, needs_human,\n  priority_reason, classified_by, error)\nVALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)\nRETURNING id, category, priority, needs_human, summary, suggested_reply, classified_by;",
+        "options": {
+          "queryReplacement": "={{ [$json.channel, $json.customer_name, $json.customer_email, $json.subject, $json.message, $json.category, $json.priority, $json.language, $json.summary, $json.suggested_reply, $json.needs_human, $json.priority_reason, $json.classified_by, $json.error] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "TicketsPgDb00001",
+          "name": "Tickets database"
+        }
+      }
+    },
+    {
+      "id": "n9",
+      "name": "P1 and Slack set?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.priority }}",
+              "rightValue": "P1",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "c3",
+              "leftValue": "={{ $env.SLACK_WEBHOOK_URL }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n10",
+      "name": "Alert Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  text: `:rotating_light: P1 ticket #${$json.id} (${$json.category}): ${$json.summary}`\n}) }}",
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "n11",
+      "name": "Reply",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1980,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, ticket: $('Save ticket').item.json }) }}",
+        "options": {
+          "responseCode": 201
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Incoming ticket": {
+      "main": [
+        [
+          {
+            "node": "Validate input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate input": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Build Claude request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Claude request": {
+      "main": [
+        [
+          {
+            "node": "Classify with Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify with Claude": {
+      "main": [
+        [
+          {
+            "node": "Parse classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse classification": {
+      "main": [
+        [
+          {
+            "node": "Save ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save ticket": {
+      "main": [
+        [
+          {
+            "node": "P1 and Slack set?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P1 and Slack set?": {
+      "main": [
+        [
+          {
+            "node": "Alert Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Slack": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}
